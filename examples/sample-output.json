@@ -1,0 +1,32 @@
+{
+  "mode": "compare",
+  "interval_seconds": 300,
+  "as_of": "2026-01-01T00:15:00Z",
+  "left": {
+    "file": "examples/source-a.csv",
+    "valid_completed_bars": 3,
+    "excluded_incomplete_bars": 1,
+    "findings": []
+  },
+  "right": {
+    "file": "examples/source-b.csv",
+    "valid_completed_bars": 3,
+    "excluded_incomplete_bars": 1,
+    "findings": []
+  },
+  "comparison": {
+    "aligned_bars": 3,
+    "only_left": [],
+    "only_right": [],
+    "differences": [
+      {
+        "timestamp": "2026-01-01T00:05:00Z",
+        "field": "close",
+        "left": "102",
+        "right": "102.02",
+        "absolute_difference": "0.02"
+      }
+    ],
+    "tolerance": "0.01"
+  }
+}

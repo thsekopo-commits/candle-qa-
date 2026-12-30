@@ -1,1 +1,38 @@
-# candle-qa-
+# Candle QA
+
+**v0.1.0**
+
+A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
+
+## Try it in 2 minutes
+
+Python 3.10+ is sufficient (standard library only). From this folder:
+
+```sh
+python3 candleqa.py check examples/source-a.csv --seconds 300
+python3 candleqa.py compare examples/source-a.csv examples/source-b.csv --seconds 300 --as-of 2026-01-01T00:15:00Z --tolerance 0.02
+python3 -m unittest discover -s tests -v
+```
+
+All example values are synthetic. The second command compares three completed five-minute bars, aligns UTC and +02:00 timestamps, excludes the fourth incomplete bar, and passes because the one price difference equals the tolerance. Change the tolerance to 0.01: the same comparison returns exit 1 and flags a close difference of 0.02. See examples/sample-output.json.
+
+## CSV input
+
+Required case-sensitive header: timestamp,open,high,low,close. Extra named columns are ignored. Timestamps represent candle **open** time and must have an explicit ISO 8601 timezone offset, for example 2026-01-01T00:00:00Z or 2026-01-01T02:00:00+02:00.
+
+- --seconds: positive fixed bar cadence (300 for 5 minutes). UTC epoch anchored. No session schedule.
+- --as-of: optional cutoff; exclude candles ending strictly later than this instant. Without it, all supplied rows are treated as completed. Always pass it for a snapshot containing a live/forming bar.
+- --tolerance: absolute price-unit difference allowed per OHLC field, inclusive. Defaults to zero. Both inputs must describe the same symbol, price scale, interval, alignment, and quote type. The tool cannot verify equivalence for you.
+- Exit 0: clean; exit 1: finding or unaligned/differing bars; exit 2: invalid args, file/header error.
+- Reports are JSON. Check findings for malformed rows, nonfinite or inconsistent OHLC, off-grid timestamps, duplicate normalized timestamps, nonascending order and gaps. Duplicate bars are quarantined entirely rather than silently choosing one. Gaps are calculated between valid bars and can include invalid/duplicate rows. Empty data fails.
+- The comparison lists timestamps present only in one valid dataset and per-field differences above tolerance.
+
+## Design
+
+UTC-normalized bar keys avoid row-index comparisons; explicit cutoffs avoid accidental use of incomplete candles; Decimal arithmetic avoids binary floating-point rounding for normal price magnitudes. The CLI is dependency-free, network-free and read-only with respect to inputs. JSON output supports use in tests/CI. Whole datasets are held in memory.
+
+No session/holiday calendar, DST-aware market sessions, volume, resampling, tick rounding, live integration, strategy validation or broker equivalence claim. Weekend and exchange gaps can be legitimate; interpret the reported gaps in context. Cross-source comparisons do not establish feed accuracy or trading performance.
+
+## Maintenance and licensing
+
+Candle QA was developed with AI assistance under human direction. Changes should be reviewed and tested before release. See CONTRIBUTING.md for the workflow and LICENSE for the MIT terms.
