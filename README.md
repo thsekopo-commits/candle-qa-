@@ -43,6 +43,8 @@ Required case-sensitive header: timestamp,open,high,low,close. Extra named colum
 - Reports are JSON. Check findings for malformed rows, nonfinite or inconsistent OHLC, off-grid timestamps, duplicate normalized timestamps, nonascending order and gaps. Duplicate bars are quarantined entirely rather than silently choosing one. Gaps are calculated between valid bars and can include invalid/duplicate rows. Empty data fails.
 - The comparison lists timestamps present only in one valid dataset and per-field differences above tolerance.
 
+For a one-off MetaTrader 5 Bars export, see the [manual normalization and gap interpretation recipe](docs/mt5-bar-export.md). Native MT5 export-format compatibility is not yet verified.
+
 ## Planned closures (optional)
 
 By default the gap check is strict: every missing candle between valid bars is reported. For known market closures or documented maintenance windows, supply an explicit CSV with exactly `start,end` headers.
