@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.2.1**
+**v0.3.0**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -57,6 +57,16 @@ python3 candleqa.py check examples/closure-gap.csv --seconds 300 --closures exam
 ```
 
 The first command reports two missing bars and exits 1. The second identifies both as planned and exits 0. Set `--closures` on `compare` only when the closure schedule applies equally to both inputs. The JSON reports `planned_missing_bars` and the number of merged windows when this option is used. No calendar or holidays are inferred; provide a schedule suitable for the actual instrument and provider.
+
+## Expected completed-bar window (optional)
+
+Without a declared window, data is checked between the first and last valid bars; the tool cannot know if earlier or later bars are missing. Use `--window START END` in either command to declare the complete bar-open interval you expected, including its start and excluding its end.
+
+```sh
+python3 candleqa.py compare examples/source-a.csv examples/source-b.csv --seconds 300 --as-of 2026-01-01T00:15:00Z --window 2026-01-01T00:00:00Z 2026-01-01T00:15:00Z --tolerance 0.02
+```
+
+Window boundaries must be timezone-aware and cadence-aligned. If `--as-of` is supplied, the window must end by that cutoff. Rows outside the window are excluded and counted separately; malformed timestamps still report errors. The output identifies leading, trailing, interior, and entirely missing windows and reports expected grid bars, valid completed bars, planned missing bars and unexplained missing bars. All missing bars within the explicit window are accounted for, including when closures are supplied. Even an all-closure window with zero valid data reports that there are no valid completed bars.
 
 ## Design
 

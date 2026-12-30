@@ -83,11 +83,12 @@ def read_closures(path, interval):
     return ClosedIntervals(windows)
 
 
-def read_candles(path, interval, as_of=None, closures=None):
+def read_candles(path, interval, as_of=None, closures=None, window=None):
     """Return unique valid completed bars and deterministic findings."""
     bars, findings, seen = {}, [], set()
     previous = None
     incomplete = 0
+    outside_window = 0
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = timedelta(seconds=interval)
     def note(kind, **details):
@@ -104,6 +105,9 @@ def read_candles(path, interval, as_of=None, closures=None):
                 t = timestamp(row["timestamp"])
             except (AttributeError, TypeError, ValueError, OverflowError) as exc:
                 note("invalid_timestamp_or_row", line=line, detail=str(exc))
+                continue
+            if window is not None and not (window[0] <= t < window[1]):
+                outside_window += 1
                 continue
             if as_of is not None and t + delta > as_of:
                 incomplete += 1
@@ -133,23 +137,47 @@ def read_candles(path, interval, as_of=None, closures=None):
     # Gaps reflect missing valid unique grid bars, not necessarily missing source records.
     times = sorted(bars)
     planned_missing = 0
+    unexplained_missing = 0
+
+    def record_gap(start, end, after, before, kind="gap"):
+        nonlocal planned_missing, unexplained_missing
+        if start >= end:
+            return
+        total = (end - start) // delta
+        planned = closures.count_between(start, end, delta) if closures is not None else 0
+        planned_missing += planned
+        unexplained = total - planned
+        unexplained_missing += unexplained
+        if unexplained:
+            details = {"after": stamp(after) if after is not None else None,
+                       "before": stamp(before) if before is not None else None,
+                       "missing_bars": unexplained}
+            if planned:
+                details["planned_missing_bars"] = planned
+            note(kind, **details)
+
+    if window is not None:
+        if not times:
+            record_gap(window[0], window[1], None, None, "window_gap")
+        else:
+            record_gap(window[0], times[0], None, times[0], "leading_gap")
     for a, b in zip(times, times[1:]):
-        steps = (b - a) // delta
-        if steps > 1:
-            planned = closures.count_between(a + delta, b, delta) if closures is not None else 0
-            planned_missing += planned
-            unexplained = steps - 1 - planned
-            if unexplained:
-                details = {"after": stamp(a), "before": stamp(b), "missing_bars": unexplained}
-                if planned:
-                    details["planned_missing_bars"] = planned
-                note("gap", **details)
+        record_gap(a + delta, b, a, b)
+    if window is not None and times:
+        record_gap(times[-1] + delta, window[1], times[-1], None, "trailing_gap")
+
     if not bars:
         note("no_valid_completed_bars")
     report = {"file": str(path), "valid_completed_bars": len(bars),
               "excluded_incomplete_bars": incomplete, "findings": findings}
     if closures is not None:
         report["planned_missing_bars"] = planned_missing
+    if window is not None:
+        report["excluded_outside_window"] = outside_window
+        report["window_coverage"] = {"expected_grid_bars": (window[1] - window[0]) // delta,
+                                     "valid_completed_bars": len(bars),
+                                     "planned_missing_bars": planned_missing,
+                                     "unexplained_missing_bars": unexplained_missing}
     return bars, report
 
 
@@ -181,15 +209,30 @@ def main(argv=None):
         p.add_argument("--seconds", type=int, required=True, help="Positive cadence in seconds, UTC epoch anchored")
         p.add_argument("--as-of", help="ISO timestamp with offset; exclude bars ending later than this")
         p.add_argument("--closures", type=Path, help="CSV of explicit planned closure windows (start,end)")
+        p.add_argument("--window", nargs=2, metavar=("START", "END"), help="Expected complete UTC-grid bar-open window [START, END)")
     args = parser.parse_args(argv)
     try:
         if args.seconds <= 0:
             raise ValueError("--seconds must be positive")
         as_of = timestamp(args.as_of) if args.as_of else None
+        window = None
+        if args.window is not None:
+            start, end = map(timestamp, args.window)
+            epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            delta = timedelta(seconds=args.seconds)
+            if start >= end:
+                raise ValueError("window start must precede end")
+            if (start - epoch) % delta or (end - epoch) % delta:
+                raise ValueError("window boundaries must align to the candle cadence")
+            if as_of is not None and end > as_of:
+                raise ValueError("window must end by --as-of (all expected bars must be completed)")
+            window = (start, end)
         closures = read_closures(args.closures, args.seconds) if args.closures is not None else None
-        a, left = read_candles(args.left, args.seconds, as_of, closures)
+        a, left = read_candles(args.left, args.seconds, as_of, closures, window)
         report = {"mode": args.mode, "interval_seconds": args.seconds,
                   "as_of": stamp(as_of) if as_of is not None else None, "left": left}
+        if window is not None:
+            report["window"] = {"start": stamp(window[0]), "end": stamp(window[1])}
         if closures is not None:
             report["closures"] = {"file": str(args.closures), "merged_windows": len(closures.intervals)}
         failed = bool(left["findings"])
@@ -197,7 +240,7 @@ def main(argv=None):
             tolerance = number(args.tolerance)
             if tolerance < 0:
                 raise ValueError("--tolerance must be nonnegative")
-            b, right = read_candles(args.right, args.seconds, as_of, closures)
+            b, right = read_candles(args.right, args.seconds, as_of, closures, window)
             comparison = compare(a, b, tolerance)
             report.update(right=right, comparison=comparison)
             failed = failed or bool(right["findings"] or comparison["only_left"] or comparison["only_right"]

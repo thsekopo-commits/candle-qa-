@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Optional explicit expected completed-bar window detects missing bars at both dataset boundaries as well as internal gaps.
+- Added coverage totals and common-window comparison; explicit closure windows still apply.
+
 ## 0.2.1
 
 - Added standard Python package metadata and an installable `candle-qa` command.

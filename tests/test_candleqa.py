@@ -147,3 +147,76 @@ class CandleQA(unittest.TestCase):
             self.assertEqual(actual, sum(slot in covered for slot in range(a, b)))
             self.assertEqual([windows.contains(base + x * delta) for x in range(30)],
                              [x in covered for x in range(30)])
+
+    def test_window_detects_missing_edges_and_excludes_outside_data(self):
+        self.write("2026-01-01T00:00:00Z,1,2,0,1\n2026-01-01T00:10:00Z,1,2,0,1\n"
+                   "2026-01-01T00:15:00Z,1,2,0,1\n2026-01-01T00:25:00Z,1,2,0,1\n")
+        window = tuple(map(timestamp, ["2026-01-01T00:05:00Z", "2026-01-01T00:25:00Z"]))
+        bars, result = read_candles(self.path, 300, window=window)
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(result["excluded_outside_window"], 2)
+        self.assertEqual([x["kind"] for x in result["findings"]], ["leading_gap", "trailing_gap"])
+        self.assertEqual(result["window_coverage"], {"expected_grid_bars":4, "valid_completed_bars":2,
+                         "planned_missing_bars":0, "unexplained_missing_bars":2})
+
+    def test_window_no_data_counts_entire_expected_span(self):
+        self.write("")
+        window = tuple(map(timestamp, ["2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"]))
+        path = self.closure_file("2026-01-01T00:05:00Z,2026-01-01T00:10:00Z\n")
+        _, result = read_candles(self.path, 300, closures=read_closures(path,300), window=window)
+        self.assertEqual([x["kind"] for x in result["findings"]], ["window_gap", "no_valid_completed_bars"])
+        self.assertEqual(result["window_coverage"]["expected_grid_bars"],3)
+        self.assertEqual(result["window_coverage"]["unexplained_missing_bars"],2)
+        self.assertEqual(result["planned_missing_bars"],1)
+
+    def test_window_closures_explain_edges_but_not_other_gaps(self):
+        self.write("2026-01-01T00:05:00Z,1,2,0,1\n2026-01-01T00:15:00Z,1,2,0,1\n")
+        window = tuple(map(timestamp, ["2026-01-01T00:00:00Z", "2026-01-01T00:25:00Z"]))
+        path = self.closure_file("2026-01-01T00:00:00Z,2026-01-01T00:05:00Z\n"
+                                 "2026-01-01T00:20:00Z,2026-01-01T00:25:00Z\n")
+        _, result = read_candles(self.path, 300, closures=read_closures(path,300), window=window)
+        self.assertEqual([x["kind"] for x in result["findings"]], ["gap"])
+        self.assertEqual(result["window_coverage"], {"expected_grid_bars":5, "valid_completed_bars":2,
+                         "planned_missing_bars":2, "unexplained_missing_bars":1})
+
+    def test_window_compare_cli_preserves_expected_bars_and_validates_alignment(self):
+        args = ["compare", "examples/source-a.csv", "examples/source-b.csv", "--seconds", "300",
+                "--as-of", "2026-01-01T00:15:00Z", "--tolerance", ".02"]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(args+["--window","2026-01-01T00:00:00Z","2026-01-01T00:15:00Z"]),0)
+        report=json.loads(out.getvalue())
+        self.assertEqual(report["left"]["window_coverage"]["expected_grid_bars"],3)
+        self.assertEqual(report["right"]["excluded_outside_window"],1)
+        for start,end in [("2026-01-01T00:01:00Z","2026-01-01T00:15:00Z"),
+                          ("2026-01-01T00:00:00Z","2026-01-01T00:20:00Z"),
+                          ("2026-01-01T00:10:00Z","2026-01-01T00:00:00Z")]:
+            with self.subTest(start=start,end=end), redirect_stderr(io.StringIO()):
+                self.assertEqual(main(args+["--window",start,end]),2)
+
+    def test_default_still_does_not_report_implicit_edges(self):
+        self.write("2026-01-01T00:10:00Z,1,2,0,1\n")
+        _, report = read_candles(self.path,300)
+        self.assertEqual(report["findings"],[])
+        self.assertNotIn("window_coverage",report)
+
+    def test_window_coverage_matches_independent_grid_partition(self):
+        rng = random.Random(70)
+        delta = timedelta(minutes=5)
+        base = timestamp("2026-01-01T00:00:00Z")
+        for _ in range(25):
+            expected = set(range(2,18))
+            observed = set(rng.sample(range(20),8))
+            planned = set(range(6,9)) | set(range(12,14))
+            rows = "".join((base + i * delta).isoformat() + ",1,2,0,1\n" for i in sorted(observed))
+            self.write(rows)
+            windows = ClosedIntervals([(base + 6*delta,base + 9*delta),
+                                       (base + 12*delta,base + 14*delta)])
+            _, result = read_candles(self.path, 300, closures=windows, window=(base+2*delta,base+18*delta))
+            missing = expected - observed
+            self.assertEqual(result["window_coverage"], {
+                "expected_grid_bars":len(expected),
+                "valid_completed_bars":len(expected & observed),
+                "planned_missing_bars":len(missing & planned),
+                "unexplained_missing_bars":len(missing - planned),
+            })
