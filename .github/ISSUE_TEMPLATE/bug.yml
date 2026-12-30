@@ -1,0 +1,43 @@
+name: Report a bug
+description: Share a reproducible problem with Candle QA.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use invented or sanitized candle data. Reports are public; do not include credentials, account identifiers, proprietary strategy code, or restricted market data.
+  - type: input
+    id: version
+    attributes:
+      label: Candle QA version or commit
+      placeholder: e.g. 0.3.0 or a Git commit SHA
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: e.g. Python 3.12, Windows
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Include the command and a tiny synthetic CSV (and closure CSV, if relevant).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should the report or exit status show?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include redacted JSON output or the error and exit status.
+    validations:
+      required: true
