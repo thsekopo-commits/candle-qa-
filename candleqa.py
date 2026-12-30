@@ -5,11 +5,13 @@ import json
 import sys
 from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, Inexact, InvalidOperation, Overflow
 from pathlib import Path
 
 FIELDS = ("open", "high", "low", "close")
 REQUIRED = ("timestamp", *FIELDS)
+MAX_PRICE_DIGITS = 256
+MAX_ABS_EXPONENT = 256
 
 
 def timestamp(value):
@@ -27,6 +29,9 @@ def number(value):
     d = Decimal(value.strip())
     if not d.is_finite():
         raise ValueError("number must be finite")
+    parts = d.as_tuple()
+    if len(parts.digits) > MAX_PRICE_DIGITS or abs(parts.exponent) > MAX_ABS_EXPONENT:
+        raise ValueError("number exceeds 256 coefficient digits or exponent range [-256, 256]")
     return d
 
 
@@ -186,9 +191,14 @@ def compare(a, b, tolerance):
     b_only = sorted(b.keys() - a.keys())
     shared = sorted(a.keys() & b.keys())
     differences = []
+    # The largest aligned coefficient spans MAX_PRICE_DIGITS plus twice
+    # MAX_ABS_EXPONENT decimal places. One more digit covers a carry.
+    # Set an independent context so global Decimal precision cannot hide a difference.
+    exact = Context(prec=MAX_PRICE_DIGITS + 2 * MAX_ABS_EXPONENT + 1,
+                    Emin=-1024, Emax=1024, traps=[InvalidOperation, Overflow, Inexact])
     for t in shared:
         for field, x, y in zip(FIELDS, a[t], b[t]):
-            diff = abs(x - y)
+            diff = exact.subtract(x, y).copy_abs()
             if diff > tolerance:
                 differences.append({"timestamp": stamp(t), "field": field,
                                     "left": str(x), "right": str(y), "absolute_difference": str(diff)})
@@ -247,7 +257,7 @@ def main(argv=None):
                                     or comparison["differences"] or not comparison["aligned_bars"])
         print(json.dumps(report, indent=2))
         return int(failed)
-    except (OSError, ValueError, OverflowError, InvalidOperation, csv.Error) as exc:
+    except (OSError, ValueError, OverflowError, InvalidOperation, Overflow, Inexact, csv.Error) as exc:
         print(f"candleqa: {exc}", file=sys.stderr)
         return 2
 

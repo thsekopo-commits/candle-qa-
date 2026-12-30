@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from candleqa import read_candles, read_closures, ClosedIntervals, compare, timestamp, main
 
@@ -28,6 +28,55 @@ class CandleQA(unittest.TestCase):
         result = compare(a, b, Decimal(".01"))
         self.assertEqual(result["aligned_bars"], 3)
         self.assertEqual(result["differences"][0]["field"], "close")
+
+    def test_exact_decimal_comparison_below_and_above_tolerance(self):
+        left = self.path.with_name("left.csv")
+        right = self.path.with_name("right.csv")
+        a = "1.00000000000000000000000000000001"
+        b = "2.00000000000000000000000000000002"
+        header = "timestamp,open,high,low,close\n"
+        def write(path, value):
+            path.write_text(header + "2026-01-01T00:00:00Z," + ",".join([value] * 4) + "\n",
+                            encoding="utf-8")
+        write(left, a)
+        write(right, b)
+        args = ["compare", str(left), str(right), "--seconds", "300"]
+        out = io.StringIO()
+        with localcontext() as ctx, redirect_stdout(out):
+            ctx.prec = 5
+            self.assertEqual(main(args + ["--tolerance", "1"]), 1)
+        result = json.loads(out.getvalue())["comparison"]["differences"]
+        self.assertEqual(len(result), 4)
+        self.assertEqual(Decimal(result[0]["absolute_difference"]),
+                         Decimal("1.00000000000000000000000000000001"))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(args + ["--tolerance", "1.00000000000000000000000000000001"]), 0)
+
+    def test_extreme_number_rejected_with_findings_not_crash(self):
+        for value in ["1e1000000", "1e-257", "1" * 257]:
+            with self.subTest(value=value):
+                self.write("2026-01-01T00:00:00Z," + ",".join([value] * 4) + "\n")
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(main(["check", str(self.path), "--seconds", "300"]), 1)
+                self.assertEqual(json.loads(out.getvalue())["left"]["findings"][0]["kind"], "invalid_ohlc")
+        self.write("2026-01-01T00:00:00Z,1,1,1,1\n")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["compare", str(self.path), str(self.path), "--seconds", "300",
+                                   "--tolerance", "1e1000000"]), 2)
+
+    def test_maximum_supported_decimal_span_and_carry(self):
+        t = timestamp("2026-01-01T00:00:00Z")
+        high = Decimal("9" * 256 + "e256")
+        low = Decimal("-1e-256")
+        result = compare({t: (high,)*4}, {t: (low,)*4}, high)
+        self.assertEqual(len(result["differences"]), 4)
+        expected = Decimal("9" * 256 + "0" * 511 + "1e-256")
+        self.assertEqual(Decimal(result["differences"][0]["absolute_difference"]), expected)
+        magnitude = Decimal("9" * 256 + "e-256")
+        result = compare({t: (magnitude,)*4}, {t: (magnitude.copy_negate(),)*4}, Decimal("0"))
+        self.assertEqual(Decimal(result["differences"][0]["absolute_difference"]),
+                         Decimal("1" + "9" * 255 + "8e-256"))
 
     def test_missing_and_order(self):
         self.write("2026-01-01T00:10:00Z,1,2,0,1\n2026-01-01T00:00:00Z,1,2,0,1\n")

@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.3.0**
+**v0.3.1**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -72,7 +72,7 @@ Window boundaries must be timezone-aware and cadence-aligned. If `--as-of` is su
 
 ## Design
 
-UTC-normalized bar keys avoid row-index comparisons; explicit cutoffs avoid accidental use of incomplete candles; Decimal arithmetic avoids binary floating-point rounding for normal price magnitudes. The CLI is dependency-free, network-free and read-only with respect to inputs. JSON output supports use in tests/CI. Whole datasets are held in memory.
+UTC-normalized bar keys avoid row-index comparisons; explicit cutoffs avoid accidental use of incomplete candles; Exact, bounded Decimal arithmetic avoids both binary floating-point and decimal-context rounding when comparing prices. OHLC values and tolerance must be finite, with at most 256 coefficient digits and a base-10 exponent between -256 and 256 (as parsed, before normalization). Out-of-range values report an invalid OHLC finding or an invalid tolerance argument instead of producing a rounded comparison. The CLI is dependency-free, network-free and read-only with respect to inputs. JSON output supports use in tests/CI. Whole datasets are held in memory.
 
 No automatic session/holiday calendar, DST-aware market sessions, volume, resampling, tick rounding, live integration, strategy validation or broker equivalence claim. Weekend and exchange gaps can be legitimate; interpret the reported gaps in context. Cross-source comparisons do not establish feed accuracy or trading performance.
 
