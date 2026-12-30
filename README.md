@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.4.1**
+**v0.4.2**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -34,7 +34,7 @@ This installs the local project and may download a build tool; the installed CLI
 
 ## CSV input
 
-Required case-sensitive header: timestamp,open,high,low,close. Extra named columns are ignored. Timestamps represent candle **open** time and must have an explicit ISO 8601 timezone offset, for example 2026-01-01T00:00:00Z or 2026-01-01T02:00:00+02:00.
+Required case-sensitive header: timestamp,open,high,low,close. Extra named columns are ignored. Timestamps represent candle **open** time and must have an explicit ISO 8601 timezone offset, for example 2026-01-01T00:00:00Z or 2026-01-01T02:00:00+02:00. Timestamps, cutoffs and closure/window bounds must be exactly representable at microsecond precision; extra trailing fractional zeroes are accepted, but nonzero sub-microsecond digits and fractional-second timezone offsets are rejected.
 
 - --seconds: positive fixed bar cadence (300 for 5 minutes). UTC epoch anchored. No inferred session schedule.
 - --as-of: optional cutoff; exclude candles ending strictly later than this instant. Without it, all supplied rows are treated as completed. Always pass it for a snapshot containing a live/forming bar.

@@ -95,6 +95,54 @@ class CandleQA(unittest.TestCase):
         _, result = read_candles(self.path, 300)
         self.assertEqual([r["kind"] for r in result["findings"]], ["invalid_timestamp_or_row", "off_grid", "invalid_ohlc", "invalid_ohlc", "no_valid_completed_bars"])
 
+    def test_timestamp_precision_cannot_hide_off_grid_rows(self):
+        cases = [
+            "2026-01-01T00:00:00.0000001Z",
+            "2026-01-01T00:00:00,0000009Z",
+            "2026-01-01T00:00:00+00:00:00.500000",
+            "2026-01-01T00:00:00-00:00:00.5",
+        ]
+        for value in cases:
+            with self.subTest(value=value):
+                self.write(f'"{value}",1,2,0,1\n2026-01-01T00:05:00Z,1,2,0,1\n')
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(main(["check", str(self.path), "--seconds", "300"]), 1)
+                report = json.loads(out.getvalue())["left"]
+                self.assertEqual(report["valid_completed_bars"], 1)
+                self.assertEqual(report["findings"][0]["kind"], "invalid_timestamp_or_row")
+
+    def test_exact_precision_and_whole_second_offset_still_normalize(self):
+        base = timestamp("2026-01-01T00:00:00Z")
+        for value in [
+            "2026-01-01T00:00:00.000000000Z",
+            "2026-01-01T02:00:00.000000000+02:00",
+            "2026-01-01T00:00:30+00:00:30",
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual(timestamp(value), base)
+        self.assertEqual(timestamp("2026-01-01T00:00:00.123456000Z"),
+                         base + timedelta(microseconds=123456))
+        self.write("2026-01-01T00:00:00.000001Z,1,2,0,1\n")
+        _, report = read_candles(self.path, 300)
+        self.assertEqual(report["findings"][0]["kind"], "off_grid")
+
+    def test_lossy_precision_in_cutoff_window_and_closures_is_fatal(self):
+        self.write("2026-01-01T00:00:00Z,1,2,0,1\n2026-01-01T00:15:00Z,1,2,0,1\n")
+        value = "2026-01-01T00:05:00.0000001Z"
+        closure = self.closure_file(f"{value},2026-01-01T00:15:00Z")
+        for extra in [
+            ["--as-of", value],
+            ["--window", value, "2026-01-01T00:20:00Z"],
+            ["--closures", str(closure)],
+        ]:
+            with self.subTest(extra=extra):
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    self.assertEqual(main(["check", str(self.path), "--seconds", "300"] + extra), 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("precision", err.getvalue())
+
     def test_missing_side(self):
         a, _ = read_candles("examples/source-a.csv", 300)
         b = a.copy()

@@ -17,7 +17,23 @@ MAX_ABS_EXPONENT = 256
 
 
 def timestamp(value):
-    dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    value = value.strip()
+    # datetime stores microseconds and may silently truncate more precise
+    # values into a valid grid slot. Fractional UTC offsets can also lose
+    # precision, including nonzero offsets below one second becoming UTC.
+    offset_fraction = re.search(r"[+-][0-9]{2}(?::?[0-9]{2}){0,2}[.,]([0-9]+)$", value)
+    if offset_fraction and offset_fraction[1].strip("0"):
+        raise ValueError("timezone offset must have whole-second precision")
+
+    def exact_fraction(match):
+        digits = match[2]
+        if digits[6:].strip("0"):
+            raise ValueError("timestamp precision exceeds microseconds")
+        # Extra zeroes are exact, so retain the representable prefix.
+        return match[1] + digits[:6]
+
+    value = re.sub(r"([.,])([0-9]+)", exact_fraction, value)
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if dt.utcoffset() is None:
         raise ValueError("timestamp requires timezone offset")
     return dt.astimezone(timezone.utc)

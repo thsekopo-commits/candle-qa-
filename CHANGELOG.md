@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Reject timestamp precision loss that could turn off-grid bars into valid candles or alter a cutoff or planned closure. Accept fractional trailing zeroes that preserve the exact timestamp, and reject fractional-second timezone offsets.
+- Add regression tests for rows, cutoffs, windows and closure definitions.
+
 ## 0.4.1
 
 - Reject malformed quoted CSV fields during candle and closure parsing instead of accepting truncated files as clean or using a truncated closure to suppress a gap.
