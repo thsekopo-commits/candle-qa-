@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.4.0**
+**v0.4.1**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -39,7 +39,7 @@ Required case-sensitive header: timestamp,open,high,low,close. Extra named colum
 - --seconds: positive fixed bar cadence (300 for 5 minutes). UTC epoch anchored. No inferred session schedule.
 - --as-of: optional cutoff; exclude candles ending strictly later than this instant. Without it, all supplied rows are treated as completed. Always pass it for a snapshot containing a live/forming bar.
 - --tolerance: absolute price-unit difference allowed per OHLC field, inclusive. Defaults to zero. Both inputs must describe the same symbol, price scale, interval, alignment, and quote type. The tool cannot verify equivalence for you.
-- Exit 0: clean; exit 1: finding or unaligned/differing bars; exit 2: invalid args, file/header error.
+- Exit 0: clean; exit 1: finding or unaligned/differing bars; exit 2: invalid args, file/header error (including malformed CSV quoting detected during parsing of candles or closures). A parsing error identifies the file and emits no partial JSON report.
 - Reports are JSON. Check findings for malformed rows, nonfinite or inconsistent OHLC, off-grid timestamps, duplicate normalized timestamps, nonascending order and gaps. Duplicate bars are quarantined entirely rather than silently choosing one. Gaps are calculated between valid bars and can include invalid/duplicate rows. Empty data fails.
 - The comparison lists timestamps present only in one valid dataset and per-field differences above tolerance.
 

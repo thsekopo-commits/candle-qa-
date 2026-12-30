@@ -112,6 +112,59 @@ class CandleQA(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(main(args + ["--tolerance", "-1"]), 2)
 
+    def test_malformed_csv_quote_fails_check_and_compare(self):
+        valid = self.path.with_name("valid.csv")
+        valid.write_text("timestamp,open,high,low,close\n2026-01-01T00:00:00Z,1,2,0,1\n",
+                         encoding="utf-8")
+        malformed = [
+            'timestamp,open,high,low,close\n2026-01-01T00:00:00Z,1,2,0,"1',
+            'timestamp,open,high,low,close\n2026-01-01T00:00:00Z,1,2,0,"1" ',
+            'timestamp,open,high,low,"close',
+        ]
+        for data in malformed:
+            self.path.write_text(data, encoding="utf-8")
+            for args in [
+                ["check", str(self.path), "--seconds", "300"],
+                ["compare", str(valid), str(self.path), "--seconds", "300"],
+            ]:
+                with self.subTest(data=data, args=args):
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), redirect_stderr(err):
+                        self.assertEqual(main(args), 2)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertIn(str(self.path), err.getvalue())
+                    self.assertIn("malformed CSV", err.getvalue())
+
+    def test_truncated_closure_csv_cannot_exempt_gaps(self):
+        self.write("2026-01-01T00:00:00Z,1,2,0,1\n2026-01-01T00:15:00Z,1,2,0,1\n")
+        path = self.closure_file('2026-01-01T00:05:00Z,"2026-01-01T00:15:00Z')
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(main(["check", str(self.path), "--seconds", "300",
+                                   "--closures", str(path)]), 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn(str(path), err.getvalue())
+        self.assertIn("malformed CSV", err.getvalue())
+
+    def test_valid_quoted_csv_and_ignored_optional_column(self):
+        self.path.write_text(
+            'timestamp,open,high,low,close,notes\n'
+            '"2026-01-01T00:00:00Z","1","2","0","1","multiline, \n'
+            'doubled ""quote"""\n\n'
+            '"2026-01-01T00:05:00Z","1","2","0","1"\n'
+            '"2026-01-01T00:15:00Z","1","2","0","1",\n',
+            encoding="utf-8",
+        )
+        path = self.closure_file('"2026-01-01T00:10:00Z","2026-01-01T00:15:00Z"')
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["check", str(self.path), "--seconds", "300",
+                                   "--closures", str(path)]), 0)
+        report = json.loads(out.getvalue())["left"]
+        self.assertEqual(report["valid_completed_bars"], 3)
+        self.assertEqual(report["planned_missing_bars"], 1)
+        self.assertEqual(report["findings"], [])
+
     def test_header_and_empty_input(self):
         self.path.write_text("timestamp,open,high\n", encoding="utf-8")
         with self.assertRaises(ValueError):

@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from bisect import bisect_right
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Context, Decimal, Inexact, InvalidOperation, Overflow
 from pathlib import Path
@@ -65,13 +66,22 @@ class ClosedIntervals:
         return count
 
 
+@contextmanager
+def strict_csv_reader(source, path):
+    """Reject malformed quoting before any report can be treated as clean."""
+    reader = csv.DictReader(source, strict=True)
+    try:
+        yield reader
+    except csv.Error as exc:
+        raise ValueError(f"{path}: malformed CSV: {exc}") from exc
+
+
 def read_closures(path, interval):
     """Read a start,end CSV of timezone-aware, cadence-aligned closure windows."""
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = timedelta(seconds=interval)
     windows = []
-    with open(path, newline="", encoding="utf-8-sig") as source:
-        reader = csv.DictReader(source)
+    with open(path, newline="", encoding="utf-8-sig") as source, strict_csv_reader(source, path) as reader:
         if reader.fieldnames is None or len(reader.fieldnames) != 2 or set(reader.fieldnames) != {"start", "end"}:
             raise ValueError(f"{path}: closure CSV requires exactly start,end headers")
         for row in reader:
@@ -99,8 +109,7 @@ def read_candles(path, interval, as_of=None, closures=None, window=None):
     delta = timedelta(seconds=interval)
     def note(kind, **details):
         findings.append({"kind": kind, **details})
-    with open(path, newline="", encoding="utf-8-sig") as source:
-        reader = csv.DictReader(source)
+    with open(path, newline="", encoding="utf-8-sig") as source, strict_csv_reader(source, path) as reader:
         if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames) or not set(REQUIRED).issubset(reader.fieldnames):
             raise ValueError(f"{path}: header requires unique {', '.join(REQUIRED)}")
         for row in reader:

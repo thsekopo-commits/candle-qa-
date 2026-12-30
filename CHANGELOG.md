@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Reject malformed quoted CSV fields during candle and closure parsing instead of accepting truncated files as clean or using a truncated closure to suppress a gap.
+- Report structural CSV parser errors with the source filename and exit 2 without a partial JSON report; preserve normal quoted rows and ignored optional columns.
+
 ## 0.4.0
 
 - Add opt-in normalization for the documented intraday MT5 Bars TSV layout, requiring explicitly verified open timestamps, cadence and one constant UTC offset.
