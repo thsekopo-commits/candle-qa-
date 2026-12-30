@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.2.0
+
+- Optional explicit closure windows distinguish planned missing bars from unexplained gaps.
+- Strict gap reporting remains the default. Actual bars during declared closures are flagged and retained.
+- Added synthetic closure examples and regression coverage.
+
+## 0.1.0
+
+- Initial dependency-free CLI for checking and comparing candle CSV files.

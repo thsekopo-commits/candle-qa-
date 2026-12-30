@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.1.0**
+**v0.2.0**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -22,18 +22,33 @@ All example values are synthetic. The second command compares three completed fi
 
 Required case-sensitive header: timestamp,open,high,low,close. Extra named columns are ignored. Timestamps represent candle **open** time and must have an explicit ISO 8601 timezone offset, for example 2026-01-01T00:00:00Z or 2026-01-01T02:00:00+02:00.
 
-- --seconds: positive fixed bar cadence (300 for 5 minutes). UTC epoch anchored. No session schedule.
+- --seconds: positive fixed bar cadence (300 for 5 minutes). UTC epoch anchored. No inferred session schedule.
 - --as-of: optional cutoff; exclude candles ending strictly later than this instant. Without it, all supplied rows are treated as completed. Always pass it for a snapshot containing a live/forming bar.
 - --tolerance: absolute price-unit difference allowed per OHLC field, inclusive. Defaults to zero. Both inputs must describe the same symbol, price scale, interval, alignment, and quote type. The tool cannot verify equivalence for you.
 - Exit 0: clean; exit 1: finding or unaligned/differing bars; exit 2: invalid args, file/header error.
 - Reports are JSON. Check findings for malformed rows, nonfinite or inconsistent OHLC, off-grid timestamps, duplicate normalized timestamps, nonascending order and gaps. Duplicate bars are quarantined entirely rather than silently choosing one. Gaps are calculated between valid bars and can include invalid/duplicate rows. Empty data fails.
 - The comparison lists timestamps present only in one valid dataset and per-field differences above tolerance.
 
+## Planned closures (optional)
+
+By default the gap check is strict: every missing candle between valid bars is reported. For known market closures or documented maintenance windows, supply an explicit CSV with exactly `start,end` headers.
+
+`start` and `end` are timezone-aware, cadence-aligned timestamps. Each window includes bar opens at its start and excludes opens at its end. Overlapping and adjacent windows are merged; only absent bars inside a window are counted as planned, and missing bars elsewhere still produce a gap finding. A real bar inside a declared closure is flagged and retained for comparison rather than silently discarded.
+
+Try this synthetic example:
+
+```sh
+python3 candleqa.py check examples/closure-gap.csv --seconds 300
+python3 candleqa.py check examples/closure-gap.csv --seconds 300 --closures examples/closures.csv
+```
+
+The first command reports two missing bars and exits 1. The second identifies both as planned and exits 0. Set `--closures` on `compare` only when the closure schedule applies equally to both inputs. The JSON reports `planned_missing_bars` and the number of merged windows when this option is used. No calendar or holidays are inferred; provide a schedule suitable for the actual instrument and provider.
+
 ## Design
 
 UTC-normalized bar keys avoid row-index comparisons; explicit cutoffs avoid accidental use of incomplete candles; Decimal arithmetic avoids binary floating-point rounding for normal price magnitudes. The CLI is dependency-free, network-free and read-only with respect to inputs. JSON output supports use in tests/CI. Whole datasets are held in memory.
 
-No session/holiday calendar, DST-aware market sessions, volume, resampling, tick rounding, live integration, strategy validation or broker equivalence claim. Weekend and exchange gaps can be legitimate; interpret the reported gaps in context. Cross-source comparisons do not establish feed accuracy or trading performance.
+No automatic session/holiday calendar, DST-aware market sessions, volume, resampling, tick rounding, live integration, strategy validation or broker equivalence claim. Weekend and exchange gaps can be legitimate; interpret the reported gaps in context. Cross-source comparisons do not establish feed accuracy or trading performance.
 
 ## Maintenance and licensing
 
