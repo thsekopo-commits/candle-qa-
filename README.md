@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.2.0**
+**v0.2.1**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -17,6 +17,20 @@ python3 -m unittest discover -s tests -v
 ```
 
 All example values are synthetic. The second command compares three completed five-minute bars, aligns UTC and +02:00 timestamps, excludes the fourth incomplete bar, and passes because the one price difference equals the tolerance. Change the tolerance to 0.01: the same comparison returns exit 1 and flags a close difference of 0.02. See examples/sample-output.json.
+
+## Optional installation
+
+No install is needed to run the source commands above. For a reusable command in a virtual environment, install from the cloned repository:
+
+```sh
+python3 -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install .
+candle-qa check examples/source-a.csv --seconds 300
+```
+
+This installs the local project and may download a build tool; the installed CLI has no third-party runtime dependencies and needs no network to check data. Candle QA has not been uploaded to PyPI.
 
 ## CSV input
 

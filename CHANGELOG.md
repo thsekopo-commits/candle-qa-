@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Added standard Python package metadata and an installable `candle-qa` command.
+- CI verifies both source tests and the installed command.
+
 ## 0.2.0
 
 - Optional explicit closure windows distinguish planned missing bars from unexplained gaps.
