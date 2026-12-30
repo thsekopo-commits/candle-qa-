@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "candle-qa"
-version = "0.3.1"
+version = "0.4.0"
 description = "Offline quality checks for timestamped OHLC candle CSV files"
 readme = "README.md"
 requires-python = ">=3.10"

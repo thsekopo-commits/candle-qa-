@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml/badge.svg)](https://github.com/thsekopo-commits/candle-qa-/actions/workflows/tests.yml)
 
-**v0.3.1**
+**v0.4.0**
 
 A small offline command-line utility for developers who need to catch timestamp and OHLC inconsistencies before loading a CSV into a financial chart, backtesting tool, or data pipeline. It does not recommend trades, connect to brokers, or download market data.
 
@@ -43,7 +43,7 @@ Required case-sensitive header: timestamp,open,high,low,close. Extra named colum
 - Reports are JSON. Check findings for malformed rows, nonfinite or inconsistent OHLC, off-grid timestamps, duplicate normalized timestamps, nonascending order and gaps. Duplicate bars are quarantined entirely rather than silently choosing one. Gaps are calculated between valid bars and can include invalid/duplicate rows. Empty data fails.
 - The comparison lists timestamps present only in one valid dataset and per-field differences above tolerance.
 
-For a one-off MetaTrader 5 Bars export, see the [manual normalization and gap interpretation recipe](docs/mt5-bar-export.md). Native MT5 export-format compatibility is not yet verified.
+For a one-off MetaTrader 5 Bars export, see the [manual recipe and opt-in TSV normalizer](docs/mt5-bar-export.md). The normalizer requires explicit verification of intraday open timestamps and the constant offset across the entire file; runtime MT5 export compatibility is not yet verified.
 
 ## Planned closures (optional)
 

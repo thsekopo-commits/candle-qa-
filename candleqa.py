@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 import sys
 from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
@@ -207,6 +208,60 @@ def compare(a, b, tolerance):
             "tolerance": str(tolerance)}
 
 
+MT5_HEADER = ("<DATE>", "<TIME>", "<OPEN>", "<HIGH>", "<LOW>", "<CLOSE>",
+              "<TICKVOL>", "<VOL>", "<SPREAD>")
+MT5_DATE = re.compile(r"[0-9]{4}\.[0-9]{2}\.[0-9]{2}")
+MT5_TIME = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2}")
+PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
+OFFSET = re.compile(r"([+-])([0-9]{2}):([0-9]{2})")
+
+
+def normalize_mt5(source, output, offset, seconds):
+    """Normalize an explicitly verified constant-offset intraday bar file."""
+    match = OFFSET.fullmatch(offset)
+    if not match or offset == "-00:00" or int(match[2]) > 23 or int(match[3]) > 59:
+        raise ValueError("offset must be a numeric signed HH:MM (use +00:00 for UTC)")
+    minutes = (60 * int(match[2]) + int(match[3])) * (-1 if match[1] == "-" else 1)
+    zone = timezone(timedelta(minutes=minutes))
+    if not 60 <= seconds < 86400 or seconds % 60:
+        raise ValueError("normalizer requires a verified intraday, whole-minute interval")
+    rows = []
+    with source.open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.reader(f, delimiter="\t", strict=True, quoting=csv.QUOTE_NONE)
+        if tuple(next(reader, [])) != MT5_HEADER:
+            raise ValueError("expected exact tab-delimited MT5 angle-bracket bar header")
+        for row in reader:
+            try:
+                if len(row) != len(MT5_HEADER):
+                    raise ValueError("wrong field count")
+                date, time, *rest = row
+                prices = rest[:4]
+                if not MT5_DATE.fullmatch(date) or not MT5_TIME.fullmatch(time):
+                    raise ValueError("expected YYYY.MM.DD and HH:MM:SS")
+                dt = datetime.strptime(date + " " + time, "%Y.%m.%d %H:%M:%S")
+                if dt.second:
+                    raise ValueError("expected a whole-minute intraday bar timestamp")
+                # Validate but never round, reformat or use floats.
+                if not all(PLAIN_DECIMAL.fullmatch(p) for p in prices):
+                    raise ValueError("OHLC must be plain decimal text")
+                o, h, lo, c = map(number, prices)
+                if not lo <= min(o, c) <= max(o, c) <= h:
+                    raise ValueError("inconsistent OHLC")
+                if not all(re.fullmatch(r"[0-9]+", n) for n in rest[4:]):
+                    raise ValueError("volume/spread columns must be nonnegative integers")
+                rows.append((stamp(dt.replace(tzinfo=zone).astimezone(timezone.utc)), *prices))
+            except (ValueError, OverflowError, InvalidOperation) as exc:
+                raise ValueError(f"MT5 row {reader.line_num}: {exc}") from exc
+    if not rows:
+        raise ValueError("no bar rows")
+    # Open exclusively only after validating all input; never overwrite or edit input.
+    with output.open("x", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(REQUIRED)
+        writer.writerows(rows)
+    return len(rows)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -220,8 +275,19 @@ def main(argv=None):
         p.add_argument("--as-of", help="ISO timestamp with offset; exclude bars ending later than this")
         p.add_argument("--closures", type=Path, help="CSV of explicit planned closure windows (start,end)")
         p.add_argument("--window", nargs=2, metavar=("START", "END"), help="Expected complete UTC-grid bar-open window [START, END)")
+    p = sub.add_parser("normalize-mt5", help="Offline conversion of one verified MT5 intraday bar TSV schema")
+    p.add_argument("left", type=Path)
+    p.add_argument("--output", type=Path, required=True, help="New CSV; never overwrite")
+    p.add_argument("--utc-offset", required=True, help="Verified fixed offset, e.g. +02:00 or --utc-offset=-03:30")
+    p.add_argument("--seconds", type=int, required=True, help="Verified intraday bar cadence in seconds")
+    p.add_argument("--confirm-intraday-open", action="store_true", required=True,
+                   help="Confirm source uses intraday bar opens and stated offset throughout")
     args = parser.parse_args(argv)
     try:
+        if args.mode == "normalize-mt5":
+            count = normalize_mt5(args.left, args.output, args.utc_offset, args.seconds)
+            print(json.dumps({"mode": args.mode, "rows_written": count, "output": str(args.output)}))
+            return 0
         if args.seconds <= 0:
             raise ValueError("--seconds must be positive")
         as_of = timestamp(args.as_of) if args.as_of else None

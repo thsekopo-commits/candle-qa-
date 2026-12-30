@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Add opt-in normalization for the documented intraday MT5 Bars TSV layout, requiring explicitly verified open timestamps, cadence and one constant UTC offset.
+- Preserve price text and original row order, validate the complete input before creating a new output, and never overwrite source files.
+- Six CLI regression tests use synthetic data; actual terminal-export compatibility is not yet verified.
+
 ## 0.3.1
 
 - Compare exact absolute price differences without rounding to the caller’s Decimal context.
