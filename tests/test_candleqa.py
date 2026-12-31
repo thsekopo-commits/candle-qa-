@@ -370,3 +370,22 @@ class CandleQA(unittest.TestCase):
                 "planned_missing_bars":len(missing & planned),
                 "unexplained_missing_bars":len(missing - planned),
             })
+
+    def test_short_exact_fractional_seconds_are_runtime_independent(self):
+        base = timestamp("2026-01-01T00:00:00Z")
+        for digits in ("0", "00", "000", "0000", "00000", "000000", "000000000"):
+            with self.subTest(digits=digits):
+                self.assertEqual(timestamp(f"2026-01-01T00:00:00.{digits}Z"), base)
+                self.assertEqual(timestamp(f"2026-01-01T02:00:00.{digits}+02:00"), base)
+        self.assertEqual(timestamp("2026-01-01T00:00:00.12Z"), base + timedelta(microseconds=120000))
+        self.write("2026-01-01T00:00:00.0Z,1,2,0,1\n2026-01-01T00:05:00.00Z,1,2,0,1\n")
+        right = self.path.with_name("right.csv")
+        right.write_text("timestamp,open,high,low,close\n2026-01-01T02:00:00.0000+02:00,1,2,0,1\n2026-01-01T02:05:00.00000+02:00,1,2,0,1\n", encoding="utf-8")
+        for args in (["check", str(self.path)], ["compare", str(self.path), str(right)]):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(main(args + ["--seconds", "300", "--as-of", "2026-01-01T00:10:00.0Z", "--window", "2026-01-01T00:00:00.00Z", "2026-01-01T00:10:00.0000Z"]), 0)
+            report = json.loads(out.getvalue())
+            self.assertEqual(report["left"]["valid_completed_bars"], 2)
+            if args[0] == "compare":
+                self.assertEqual(report["comparison"]["aligned_bars"], 2)

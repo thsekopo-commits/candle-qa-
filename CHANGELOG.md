@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3
+
+- Normalize ordinary dot-separated fractional seconds to exact microseconds so Python 3.10 accepts the same representable timestamps as newer Python versions.
+- Add check and compare regressions for short fractions in candle timestamps, cutoffs and expected windows; lossy precision and fractional-second timezone offsets remain rejected.
+
 ## 0.4.2
 
 - Reject timestamp precision loss that could turn off-grid bars into valid candles or alter a cutoff or planned closure. Accept fractional trailing zeroes that preserve the exact timestamp, and reject fractional-second timezone offsets.

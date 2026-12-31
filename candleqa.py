@@ -30,6 +30,10 @@ def timestamp(value):
         if digits[6:].strip("0"):
             raise ValueError("timestamp precision exceeds microseconds")
         # Extra zeroes are exact, so retain the representable prefix.
+        # Python 3.10 accepts only 3 or 6 fractional-second digits.
+        # Pad only an ordinary extended-form seconds fraction, not an offset.
+        if match[1] == "." and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}", value[:match.start()]):
+            return "." + digits[:6].ljust(6, "0")
         return match[1] + digits[:6]
 
     value = re.sub(r"([.,])([0-9]+)", exact_fraction, value)
